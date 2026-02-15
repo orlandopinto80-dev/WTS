@@ -40,8 +40,9 @@ struct ActiveMatchState: Codable, Equatable {
 
     func isGamePoint(for side: PlayerSide) -> Bool {
         guard phase == .inProgress else { return false }
-        let nextYou = youScore + (side == .you ? 1 : 0)
-        let nextOpp = opponentScore + (side == .opponent ? 1 : 0)
-        return WinRules.isWinningScore(you: nextYou, opponent: nextOpp)
+        let sideScore = side == .you ? youScore : opponentScore
+        let otherScore = side == .you ? opponentScore : youScore
+        let nextSideScore = sideScore + 1
+        return WinRules.isWinningScore(you: nextSideScore, opponent: otherScore)
     }
 }
