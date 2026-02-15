@@ -2,6 +2,8 @@ import Foundation
 
 @MainActor
 final class MatchStoreRepository {
+    private static let maxUndoDepth = 100
+
     private let fileStore: AtomicJSONFileStore<AppRootStore>
     private let now: () -> Date
 
@@ -34,7 +36,7 @@ final class MatchStoreRepository {
             let previous = state.activeMatch
             let next = MatchTransitionEngine.applyPoint(to: previous, scoring: side, now: timestamp)
             guard next != previous else { return }
-            state.undoMatch = previous
+            pushUndo(previous, into: &state)
             state.activeMatch = next
         }
     }
@@ -44,16 +46,15 @@ final class MatchStoreRepository {
             let previous = state.activeMatch
             let next = MatchTransitionEngine.endEarly(previous, now: timestamp)
             guard next != previous else { return }
-            state.undoMatch = previous
+            pushUndo(previous, into: &state)
             state.activeMatch = next
         }
     }
 
     func undo() {
         mutate { state, _ in
-            guard let undo = state.undoMatch else { return }
+            guard let undo = state.undoStack.popLast() else { return }
             state.activeMatch = undo
-            state.undoMatch = nil
         }
     }
 
@@ -61,7 +62,7 @@ final class MatchStoreRepository {
         mutate { state, timestamp in
             guard state.activeMatch.isFinished else { return }
             archiveIfNeeded(state: &state, source: state.activeMatch, endedAt: timestamp)
-            state.undoMatch = state.activeMatch
+            pushUndo(state.activeMatch, into: &state)
             state.activeMatch = .newMatch(now: timestamp)
         }
     }
@@ -73,7 +74,7 @@ final class MatchStoreRepository {
 
             archiveIfNeeded(state: &state, source: state.activeMatch, endedAt: expiresAt)
             state.activeMatch = .newMatch(now: timestamp)
-            state.undoMatch = nil
+            state.undoStack = []
         }
     }
 
@@ -118,5 +119,12 @@ final class MatchStoreRepository {
 
         state.history.insert(entry, at: 0)
         state.archivedSourceMatchIds.append(source.matchId)
+    }
+
+    private func pushUndo(_ snapshot: ActiveMatchState, into state: inout AppRootStore) {
+        state.undoStack.append(snapshot)
+        if state.undoStack.count > Self.maxUndoDepth {
+            state.undoStack.removeFirst(state.undoStack.count - Self.maxUndoDepth)
+        }
     }
 }

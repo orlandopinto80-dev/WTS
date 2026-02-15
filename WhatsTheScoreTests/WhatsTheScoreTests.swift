@@ -23,14 +23,37 @@ struct WhatsTheScoreTests {
 
         let repoB = makeRepository(filename: filename, clock: clock)
         #expect(repoB.store.activeMatch.youScore == 1)
-        #expect(repoB.store.undoMatch != nil)
+        #expect(!repoB.store.undoStack.isEmpty)
 
         repoB.undo()
 
         let repoC = makeRepository(filename: filename, clock: clock)
         #expect(repoC.store.activeMatch.youScore == 0)
         #expect(repoC.store.activeMatch.opponentScore == 0)
-        #expect(repoC.store.undoMatch == nil)
+        #expect(repoC.store.undoStack.isEmpty)
+    }
+
+    @Test @MainActor
+    func canUndoMultiplePointsSequentially() {
+        let filename = uniqueFilename()
+        defer { removeStoreFile(filename: filename) }
+
+        let clock = TestClock(now: Date(timeIntervalSince1970: 1_700_000_050))
+        let repo = makeRepository(filename: filename, clock: clock)
+
+        repo.addPoint(to: .you)
+        repo.addPoint(to: .you)
+        repo.addPoint(to: .you)
+
+        #expect(repo.store.activeMatch.youScore == 3)
+        #expect(repo.store.undoStack.count == 3)
+
+        repo.undo()
+        #expect(repo.store.activeMatch.youScore == 2)
+        repo.undo()
+        #expect(repo.store.activeMatch.youScore == 1)
+        repo.undo()
+        #expect(repo.store.activeMatch.youScore == 0)
     }
 
     @Test @MainActor
@@ -131,7 +154,7 @@ struct WhatsTheScoreTests {
 
         let seeded = AppRootStore(
             activeMatch: finished,
-            undoMatch: nil,
+            undoStack: [],
             history: [history],
             archivedSourceMatchIds: [finished.matchId]
         )

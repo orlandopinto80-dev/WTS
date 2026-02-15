@@ -6,6 +6,7 @@ final class ActiveMatchViewModel: ObservableObject {
     @Published private(set) var activeMatch: ActiveMatchState
     @Published private(set) var canUndo: Bool
     @Published private(set) var historyCount: Int
+    @Published private(set) var historyEntries: [HistoryMatch]
     @Published private(set) var countdownSeconds: Int
 
     private let repository: MatchStoreRepository
@@ -14,8 +15,9 @@ final class ActiveMatchViewModel: ObservableObject {
     init(repository: MatchStoreRepository) {
         self.repository = repository
         self.activeMatch = repository.store.activeMatch
-        self.canUndo = repository.store.undoMatch != nil
+        self.canUndo = !repository.store.undoStack.isEmpty
         self.historyCount = repository.store.history.count
+        self.historyEntries = repository.store.history
         self.countdownSeconds = repository.secondsRemaining(now: Date())
 
         timerCancellable = Timer.publish(every: 1, on: .main, in: .common)
@@ -62,8 +64,9 @@ final class ActiveMatchViewModel: ObservableObject {
 
     private func syncFromStore() {
         activeMatch = repository.store.activeMatch
-        canUndo = repository.store.undoMatch != nil
+        canUndo = !repository.store.undoStack.isEmpty
         historyCount = repository.store.history.count
+        historyEntries = repository.store.history
         countdownSeconds = repository.secondsRemaining(now: Date())
     }
 }
